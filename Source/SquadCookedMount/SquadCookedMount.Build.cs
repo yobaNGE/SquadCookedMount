@@ -21,6 +21,7 @@ public class SquadCookedMount : ModuleRules
             "Projects",
             "RenderCore",
             "RHI",
+            "SubobjectDataInterface",
             "UnrealEd"
         });
     }

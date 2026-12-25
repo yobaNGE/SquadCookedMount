@@ -11,6 +11,7 @@ class FAssetRegistryState;
 class IPlatformFile;
 class UPackage;
 struct FEndLoadPackageContext;
+struct FSCMPackageReaders;
 
 class FSquadCookedMountModule final : public IModuleInterface
 {
@@ -69,21 +70,28 @@ private:
     bool PrepareCookCrossLoaderCompatibilityOverlays(
         const TSet<FPackageId>& RepairPackageIds,
         const TMap<FPackageId, FString>& ExpectedSourceUtocs);
-    int32 PreArmExternalUFunctionSuperOverlays();
+    void PrepareRequestedBlueprints(const TMap<FName, FPackageId>& Requested);
+    void IndexBlueprintReferencers();
+    void PrepareBlueprintDependencies(FName PackageName);
+    TMap<FName, TArray<FName>> BlueprintDependencies;
+    TMap<FPackageId, TArray<FPackageId>> NestedTemplateParents;
+    TMap<FPackageId, TArray<FPackageId>> CookedDependencies;
+    TMap<FPackageId, FName> CookedPackageNames;
+    TSet<FPackageId> PreparedBlueprintPackages;
     void RefreshLiveUFunctionScriptBindingsAfterBlueprintCompile();
     bool PrepareGenericBlueprintSuperOverlayForPackage(
         const FString& PackageName,
-        bool bAllowKnownFailedStockUFunctionImports = false);
+        FSCMPackageReaders& Readers);
     int32 RefreshLoadedLinkerPackagesForZenImports(
         const TArray<FPackageId>* RestrictToPackageIds,
-        const TCHAR* Reason,
-        bool bForceSyncRefresh);
+        const TCHAR* Reason);
     void PrepareCrossLoaderParentsForExternalPackage(
         const FString& PackageName,
         const TCHAR* Reason);
-    void OnPreBeginPIE(const bool bIsSimulating);
 
     void StartBlueprintActionAutoRefresh();
+    void SetComponentCreationListener(bool bEnable);
+    void OnComponentAdded(const struct FSubobjectData& Data);
     void StopBlueprintActionAutoRefresh();
     bool TickBlueprintActionAutoRefresh(float DeltaTime);
 
@@ -162,8 +170,8 @@ private:
     FDelegateHandle DiagnosticSyncLoadPackageHandle;
     FDelegateHandle DiagnosticAsyncLoadPackageHandle;
     FDelegateHandle DiagnosticEndLoadPackageHandle;
-    FDelegateHandle PreBeginPIEHandle;
     FDelegateHandle BlueprintCompiledHandle;
+    FDelegateHandle ComponentAddedHandle;
 
     bool bAutoRefreshBlueprintActions = true;
     float BlueprintActionAutoRefreshInterval = 0.50f;
@@ -176,6 +184,7 @@ private:
     bool bPakPlatformFileActive = false;
 
     FString PakNameFilter;
+    TArray<FString> EditorCookedPakPaths;
 
     // Cached from this plugin's .uplugin descriptor at StartupModule.
     // VersionName in the descriptor is the single source of truth for runtime banners.
@@ -212,7 +221,8 @@ private:
     TMap<FPackageId, TSet<uint64>> CrossLoaderSuperParentPublicHashes;
     TMap<FPackageId, TSet<uint64>> CrossLoaderNonSuperParentPublicHashes;
 
-    // Generic mixed-loader bridge. Built from every mounted external Zen package header
+    // Generic mixed-loader bridge. Built from every mounted external Zen package
+    // header; no asset/function/component names are hardcoded.
     bool bCrossLoaderImportIndexReady = false;
     bool bCrossLoaderRefreshInProgress = false;
     TSet<FPackageId> CrossLoaderParentPackageIds;
@@ -229,6 +239,7 @@ private:
     // on the live FPackageStore having published those arrays again.
     TMap<FPackageId, TArray<FPackageId>> ExternalPackageImportedPackageIds;
     TMap<FPackageId, FString> ExternalPackageSourceUtocs;
+    TSet<FPackageId> ExternalPackagesWithSuperImports;
     TMap<FPackageId, TArray<FPackageId>> ExternalPackageCrossLoaderParents;
     // Exact stock LinkerLoad parents used as UFunction::SuperStruct by each
     // external Zen package. Only these parents are first-loaded by the JIT
@@ -239,7 +250,6 @@ private:
     // thousands of editor packages after a PIE teardown is unsafe because PIE
     // duplication/GC may have already invalidated loader-side assumptions.
     TMap<FPackageId, TWeakObjectPtr<UPackage>> CrossLoaderRefreshAttempts;
-    bool bCrossLoaderInitialEditorRefreshDone = false;
 
     TSet<FString> DiagnosticDumpedProblemPackages;
     TSet<FString> DiagnosticDumpedLoadedProblemPackages;
